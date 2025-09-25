@@ -1,0 +1,111 @@
+from pathlib import Path
+import pandas as pd
+import matplotlib.pyplot as plt
+DATA_DIR = Path("data")
+DATA_DIR.mkdir(exist_ok=True)
+TRANSACTIONS_CSV = DATA_DIR / "transactions.csv"
+NET_WORTH_CSV = DATA_DIR / "net_worth.csv"
+PORTFOLIO_CSV = DATA_DIR / "portfolio.csv"
+if not TRANSACTIONS_CSV.exists():
+ sample_tx = [
+ ("2025-01-02", "Salary ACME Corp", 5000.00, "Checking"),
+ ("2025-01-05", "Starbucks", -4.75, "Credit Card"),
+ ("2025-01-12", "Grocery - Supermart", -120.50, "Credit Card"),
+ ("2025-01-20", "Electricity Bill", -60.00, "Checking"),
+ ("2025-02-03", "Salary ACME Corp", 5000.00, "Checking"),
+ ("2025-02-10", "Restaurant - The Tasty", -45.30, "Credit Card"),
+ ("2025-02-18", "Grocery - Supermart", -130.40, "Credit Card"),
+ ("2025-02-24", "Sold old phone", 150.00, "Checking"),
+ ("2025-03-01", "Salary ACME Corp", 5000.00, "Checking"),
+ ("2025-03-07", "Gym Membership", -30.00, "Checking"),
+ ("2025-03-12", "Grocery - Farmer's Market", -95.25, "Credit Card"),
+ ("2025-03-22", "Dividend - XYZ", 25.00, "Investment Account"),
+ ("2025-03-25", "Movie", -12.00, "Credit Card"),
+ ]
+ pd.DataFrame(sample_tx, columns=["date", "description", "amount",
+"account"]).to_csv(TRANSACTIONS_CSV, index=False)
+if not NET_WORTH_CSV.exists():
+ sample_nw = [("2025-01-01",25000.0), ("2025-02-01",25400.0), ("2025-03-
+01",26020.0), ("2025-04-01",26350.0)]
+ pd.DataFrame(sample_nw,
+columns=["date","net_worth"]).to_csv(NET_WORTH_CSV, index=False)
+if not PORTFOLIO_CSV.exists():
+ sample_pf = [("AAPL",10),("MSFT",5),("GOOGL",2)]
+ pd.DataFrame(sample_pf,
+columns=["symbol","shares"]).to_csv(PORTFOLIO_CSV, index=False)
+CATEGORY_KEYWORDS = {
+ "Income": ["salary", "dividend", "sold", "interest"],
+ "Groceries": ["grocery", "supermart", "farmer", "market"],
+ "Dining": ["restaurant", "starbucks", "tasty", "cafe"],
+ "Utilities": ["electricity", "water", "internet", "bill"],
+ "Entertainment": ["movie", "netflix", "spotify"],
+ "Transport": ["uber", "taxi", "bus", "train"],
+ "Health": ["gym", "pharmacy", "clinic"],
+ "Other": []
+}
+def categorize_transaction(desc):
+ d = str(desc).lower()
+ for cat, keywords in CATEGORY_KEYWORDS.items():
+ for kw in keywords:
+ if kw in d:
+ return cat
+ return "Other"
+def read_transactions(path):
+ df = pd.read_csv(path, parse_dates=["date"])
+ df["category"] = df["description"].apply(categorize_transaction)
+ df.loc[df["amount"] > 0, "category"] = "Income"
+ return df
+def monthly_cashflow(df):
+ df = df.copy()
+ df["month"] = df["date"].dt.to_period("M").dt.to_timestamp()
+ return
+df.groupby("month")["amount"].sum().reset_index().rename(columns={"amount":"
+net_cashflow"})
+def read_net_worth(path):
+ return pd.read_csv(path, parse_dates=["date"])
+def compute_portfolio_value(pf_df, prices):
+ df = pf_df.copy()
+ df["price"] = df["symbol"].map(prices)
+ df["market_value"] = df["shares"] * df["price"]
+ return df, df["market_value"].sum()
+if __name__ == "__main__":
+ tx = read_transactions(TRANSACTIONS_CSV)
+ monthly = monthly_cashflow(tx)
+ nw = read_net_worth(NET_WORTH_CSV)
+ pf = pd.read_csv(PORTFOLIO_CSV)
+ mock_prices = {"AAPL":175.25, "MSFT":340.10, "GOOGL":139.40}
+ pf_valued, pf_total = compute_portfolio_value(pf, mock_prices)
+ total_income = tx.loc[tx["amount"]>0, "amount"].sum()
+ total_expenses = -tx.loc[tx["amount"]<0, "amount"].sum()
+ print("\n--- PERSONAL FINANCE DASHBOARD SUMMARY ---")
+ print(f"Total income: {total_income:,.2f}")
+ print(f"Total expenses: {total_expenses:,.2f}")
+ if not monthly.empty:
+ print("Net cashflow by month:\n", monthly.to_string(index=False))
+ print("Latest net worth (from file):", nw.iloc[-1]["net_worth"])
+ print(f"Portfolio total (mock prices): {pf_total:,.2f}")
+ plt.figure(figsize=(8,4))
+ plt.bar(monthly["month"].astype(str), monthly["net_cashflow"])
+ plt.title("Monthly Net Cashflow")
+ plt.xlabel("Month")
+ plt.ylabel("Net cashflow")
+ plt.tight_layout()
+ plt.savefig(DATA_DIR/"monthly_cashflow.png")
+ plt.close()
+ plt.figure(figsize=(8,4))
+ plt.plot(nw["date"], nw["net_worth"], marker='o')
+ plt.title("Net Worth Over Time")
+ plt.xlabel("Date")
+ plt.ylabel("Net Worth")
+ plt.tight_layout()
+ plt.savefig(DATA_DIR/"net_worth.png")
+ plt.close()
+ plt.figure(figsize=(6,6))
+ plt.pie(pf_valued["market_value"], labels=pf_valued["symbol"],
+autopct="%1.1f%%")
+ plt.title("Portfolio Allocation (mocked prices)")
+ plt.tight_layout()
+ plt.savefig(DATA_DIR/"portfolio_pie.png")
+ plt.close()
+ print("\nSaved plots in", DATA_DIR.resolve())
+ print("Files:", [p.name for p in sorted(DATA_DIR.iterdir())])
